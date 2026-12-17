@@ -171,4 +171,41 @@ describe('ExcaliBoard Drawing Engine', () => {
     store.mergeRemoteElements([{ ...localEl, x: 250, version: 4, versionNonce: 100 }]);
     expect(useDrawingStore.getState().elements[0].x).toBe(250);
   });
+
+  it('allows creating multiple independent text boxes and toggles theme cleanly', () => {
+    const store = useDrawingStore.getState();
+    const t1 = createTextElement(20, 20, 'First box', store.appState);
+    const t2 = createTextElement(200, 120, 'Second box', store.appState);
+    store.setElements([t1, t2], { recordHistory: true });
+
+    const activeTexts = useDrawingStore
+      .getState()
+      .elements.filter((e) => !e.isDeleted && e.type === 'text');
+    expect(activeTexts).toHaveLength(2);
+
+    store.setTheme('dark');
+    expect(useDrawingStore.getState().appState.theme).toBe('dark');
+    expect(useDrawingStore.getState().appState.viewBackgroundColor).toBe('#121216');
+
+    store.setTheme('light');
+    expect(useDrawingStore.getState().appState.theme).toBe('light');
+    expect(useDrawingStore.getState().appState.viewBackgroundColor).toBe('#ffffff');
+  });
+
+  it('preserves world-space anchor when resizing rotated elements', () => {
+    const appState = createDefaultAppState('light');
+    const r = createShapeElement('rectangle', 0, 0, 100, 100, appState);
+    r.angle = Math.PI / 2; // 90 deg
+    const resized = resizeElementWithBounds(
+      r,
+      { minX: 0, minY: 0, maxX: 100, maxY: 100, width: 100, height: 100, cx: 50, cy: 50 },
+      { minX: 0, minY: 0, maxX: 140, maxY: 100 },
+      r.angle
+    );
+    expect(resized.width).toBe(140);
+    expect(resized.height).toBe(100);
+    // Center shifted +20 along local X -> +20 along world Y (50 -> 70)
+    expect(resized.x + resized.width / 2).toBeCloseTo(50, 5);
+    expect(resized.y + resized.height / 2).toBeCloseTo(70, 5);
+  });
 });

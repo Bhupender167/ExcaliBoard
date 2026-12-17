@@ -281,12 +281,13 @@ export function measureTextDimensions(
   fontFamily: FontFamily,
   lineHeight = 1.25
 ): { width: number; height: number } {
-  if (typeof document === 'undefined') {
+  const isJsdom = typeof navigator !== 'undefined' && navigator.userAgent.includes('jsdom');
+  if (typeof document === 'undefined' || isJsdom) {
     const lines = text.split('\n');
     const maxChars = Math.max(1, ...lines.map((l) => l.length));
     return {
-      width: Math.max(24, maxChars * fontSize * 0.6),
-      height: Math.max(fontSize * lineHeight, lines.length * fontSize * lineHeight),
+      width: Math.max(24, Math.ceil(maxChars * fontSize * 0.6 + 8)),
+      height: Math.ceil(Math.max(1, lines.length) * fontSize * lineHeight + 4),
     };
   }
   if (!measureCanvas) {

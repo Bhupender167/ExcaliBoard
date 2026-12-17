@@ -160,7 +160,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <Undo2 className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Undo (Ctrl+Z)</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>Undo (Ctrl+Z)</TooltipContent>
         </Tooltip>
 
         <Tooltip>
@@ -176,7 +176,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <Redo2 className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Redo (Ctrl+Shift+Z)</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>Redo (Ctrl+Shift+Z)</TooltipContent>
         </Tooltip>
       </div>
 
@@ -231,7 +231,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <span>Mermaid</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Insert Mermaid Diagram</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>Insert Mermaid Diagram</TooltipContent>
         </Tooltip>
 
         {/* Library */}
@@ -247,7 +247,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <span className="hidden lg:inline">Library</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Shape & Component Library</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>Shape & Component Library</TooltipContent>
         </Tooltip>
 
         {/* Share / Collaboration */}
@@ -269,14 +269,25 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              className="h-8 w-8 transition-none"
+              onMouseDown={(e) => {
+                const active = document.activeElement;
+                if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
+                  e.preventDefault();
+                }
+              }}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setTheme(theme === 'dark' ? 'light' : 'dark');
+              }}
               aria-label="Toggle theme"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Toggle Light / Dark Mode</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>
+            Toggle Light / Dark Mode
+          </TooltipContent>
         </Tooltip>
 
         {/* Settings */}
@@ -292,7 +303,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <Settings className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Canvas Settings</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>
+            Canvas Settings
+          </TooltipContent>
         </Tooltip>
 
         {/* Help */}
@@ -308,7 +321,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <HelpCircle className="h-4 w-4" />
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Shortcuts & Help</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>
+            Shortcuts & Help
+          </TooltipContent>
         </Tooltip>
 
         {/* Dashboard / Sign in */}
@@ -321,7 +336,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               </Link>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>{user ? `Signed in as ${user.name}` : 'Sign in for cloud drawings'}</TooltipContent>
+          <TooltipContent side="bottom" collisionPadding={8}>
+            {user ? `Signed in as ${user.name}` : 'Sign in for cloud drawings'}
+          </TooltipContent>
         </Tooltip>
       </div>
     </header>

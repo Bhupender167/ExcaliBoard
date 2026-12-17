@@ -15,7 +15,7 @@ export const App: React.FC = () => {
   }, [initAuth]);
 
   return (
-    <TooltipProvider delayDuration={300}>
+    <TooltipProvider delayDuration={350} disableHoverableContent>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />

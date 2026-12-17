@@ -60,9 +60,17 @@ async function bootstrap() {
   app.use(cookieParser());
   app.use(morgan('dev'));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'excaliboard-server', timestamp: new Date().toISOString() });
-  });
+  const healthHandler = (_req: express.Request, res: express.Response) => {
+    res.json({
+      ok: true,
+      status: 'healthy',
+      service: 'excaliboard-server',
+      timestamp: new Date().toISOString(),
+    });
+  };
+  app.get('/health', healthHandler);
+  app.get('/healthz', healthHandler);
+  app.get('/api/health', healthHandler);
 
   app.use('/api/auth', authRoutes);
   app.use('/api/drawings', drawingsRoutes);

@@ -40,6 +40,13 @@ const TOOLS: ToolDef[] = [
   { id: 'hand', label: 'Hand (Pan)', shortcut: 'H / Space', icon: Hand },
 ];
 
+const preventCanvasBlurOnlyWhenNotTyping = (e: React.MouseEvent) => {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) {
+    e.preventDefault();
+  }
+};
+
 interface LeftToolbarProps {
   onPickImage: () => void;
 }
@@ -59,6 +66,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({ onPickImage }) => {
         <TooltipTrigger asChild>
           <button
             type="button"
+            onMouseDown={preventCanvasBlurOnlyWhenNotTyping}
             onClick={toggleToolLocked}
             aria-label="Keep selected tool active"
             className={cn(
@@ -89,6 +97,7 @@ export const LeftToolbar: React.FC<LeftToolbarProps> = ({ onPickImage }) => {
                 data-testid={`tool-${tool.id}`}
                 aria-label={tool.label}
                 aria-pressed={isActive}
+                onMouseDown={preventCanvasBlurOnlyWhenNotTyping}
                 onClick={() => {
                   if (tool.id === 'image') {
                     onPickImage();

@@ -61,10 +61,7 @@ export function useKeyboardShortcuts(getViewportSize: () => { width: number; hei
           return;
         }
         if (key === 'v') {
-          // Only intercept if internal clipboard has items and no image paste is triggered
-          if (store.clipboard.length > 0) {
-            store.pasteClipboard();
-          }
+          // Handled cleanly in DrawingCanvas onPaste (supports images + copied elements)
           return;
         }
         if (key === 'd') {

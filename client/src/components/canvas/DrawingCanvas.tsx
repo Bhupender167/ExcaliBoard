@@ -130,6 +130,9 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   } | null>(null);
   const [eraserHighlightedIds, setEraserHighlightedIds] = useState<Set<string>>(new Set());
   const [textDraft, setTextDraft] = useState<string>('');
+  const textDraftRef = useRef<string>('');
+  const editingSnapshotRef = useRef<ExcaliElement[] | null>(null);
+  const committedIdRef = useRef<string | null>(null);
   const [renderTick, setRenderTick] = useState(0);
 
   const elements = useDrawingStore((s) => s.elements);
@@ -153,16 +156,19 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     []
   );
 
-  // Center initial workspace at (0,0) on mount
+  // Center initial workspace at (0,0) on mount without triggering unsaved state
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const state = useDrawingStore.getState();
     if (state.appState.scrollX === 0 && state.appState.scrollY === 0 && state.elements.length === 0) {
-      state.setAppState({
-        scrollX: canvas.clientWidth / 2,
-        scrollY: canvas.clientHeight / 2,
-      });
+      useDrawingStore.setState((s) => ({
+        appState: {
+          ...s.appState,
+          scrollX: canvas.clientWidth / 2,
+          scrollY: canvas.clientHeight / 2,
+        },
+      }));
     }
   }, []);
 
@@ -176,9 +182,11 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       ) {
         return;
       }
-      if (e.code === 'Space' && !e.repeat) {
+      if (e.code === 'Space') {
         e.preventDefault();
-        setSpacePressed(true);
+        if (!e.repeat) {
+          setSpacePressed(true);
+        }
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -282,29 +290,66 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     if (!editingElementId) return;
     const el = useDrawingStore.getState().elements.find((e) => e.id === editingElementId);
     if (el && el.type === 'text') {
+      committedIdRef.current = null;
+      textDraftRef.current = el.text;
       setTextDraft(el.text);
       requestAnimationFrame(() => {
-        textareaRef.current?.focus();
-        textareaRef.current?.select();
+        const ta = textareaRef.current;
+        if (!ta) return;
+        ta.focus();
+        if (el.text.length > 0) {
+          ta.select();
+        }
       });
     }
   }, [editingElementId]);
 
-  const commitTextEditing = useCallback(() => {
+  const startTextEditing = useCallback(
+    (el: TextElement, snapshot: ExcaliElement[]) => {
+      const store = useDrawingStore.getState();
+      committedIdRef.current = null;
+      editingSnapshotRef.current = snapshot;
+      textDraftRef.current = el.text;
+      setTextDraft(el.text);
+      store.selectElements([el.id]);
+      store.setEditingElementId(el.id);
+    },
+    []
+  );
+
+  const commitTextEditing = useCallback((expectedId?: string) => {
     const store = useDrawingStore.getState();
     const editId = store.editingElementId;
     if (!editId) return;
+    if (expectedId && editId !== expectedId) return;
+    if (committedIdRef.current === editId) return;
+
+    committedIdRef.current = editId;
+    const snapshot = editingSnapshotRef.current;
+    editingSnapshotRef.current = null;
     const target = store.elements.find((e) => e.id === editId);
     store.setEditingElementId(null);
     if (!target || target.type !== 'text') return;
 
-    const trimmed = textDraft.replace(/\r\n/g, '\n');
+    const trimmed = textDraftRef.current.replace(/\r\n/g, '\n');
     if (trimmed.trim() === '') {
-      const next = store.elements.map((el) =>
-        el.id === editId ? { ...el, isDeleted: true, version: el.version + 1, versionNonce: randomNonce() } : el
-      );
-      store.setElements(next, { recordHistory: true });
+      const next = store.elements.filter((el) => el.id !== editId);
+      if (target.text.trim() !== '' && snapshot) {
+        store.setElements(
+          store.elements.map((el) =>
+            el.id === editId
+              ? { ...el, isDeleted: true, version: el.version + 1, versionNonce: randomNonce() }
+              : el
+          ),
+          { recordHistory: true, previousSnapshot: snapshot }
+        );
+      } else {
+        store.setElements(next, { recordHistory: false, broadcast: false });
+      }
       store.clearSelection();
+      if (!store.appState.toolLocked) {
+        store.setActiveTool('selection');
+      }
       return;
     }
 
@@ -322,11 +367,14 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
           }
         : el
     );
-    store.setElements(next, { recordHistory: true });
+    store.setElements(next, {
+      recordHistory: true,
+      previousSnapshot: snapshot ?? undefined,
+    });
     if (!store.appState.toolLocked) {
       store.setActiveTool('selection');
     }
-  }, [textDraft]);
+  }, []);
 
   // Handle paste image from clipboard or drop image file onto canvas
   const insertImageFile = useCallback(
@@ -377,16 +425,36 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       const activeTag = (document.activeElement as HTMLElement | null)?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
       const items = e.clipboardData?.items;
-      if (!items) return;
-      for (const item of items) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            e.preventDefault();
-            insertImageFile(file);
-            return;
+      if (items) {
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              e.preventDefault();
+              insertImageFile(file);
+              return;
+            }
           }
         }
+      }
+      const rawText = e.clipboardData?.getData('text/plain');
+      if (rawText) {
+        try {
+          const parsed = JSON.parse(rawText);
+          if (parsed?.type === 'excaliboard/elements' && Array.isArray(parsed.elements)) {
+            e.preventDefault();
+            useDrawingStore.setState({ clipboard: parsed.elements });
+            useDrawingStore.getState().pasteClipboard();
+            return;
+          }
+        } catch {
+          // ignore plain text
+        }
+      }
+      const store = useDrawingStore.getState();
+      if (store.clipboard.length > 0) {
+        e.preventDefault();
+        store.pasteClipboard();
       }
     };
     window.addEventListener('paste', onPaste);
@@ -437,7 +505,6 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.setPointerCapture(e.pointerId);
 
     if (e.pointerType === 'touch') {
       activeTouchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -453,16 +520,24 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       }
     }
 
-    const store = useDrawingStore.getState();
-    if (store.editingElementId) {
-      commitTextEditing();
+    const initialStore = useDrawingStore.getState();
+    const wasEditingId = initialStore.editingElementId;
+    if (wasEditingId) {
+      e.preventDefault();
+      commitTextEditing(wasEditingId);
+      const afterCommit = useDrawingStore.getState();
+      if (!afterCommit.appState.toolLocked || afterCommit.appState.activeTool !== 'text') {
+        return;
+      }
     }
 
+    const store = useDrawingStore.getState();
     const worldPt = screenToWorld(e.clientX, e.clientY);
     onEmitCursor?.(worldPt, 'down');
 
     // Middle mouse or Spacebar or Hand tool => Pan
     if (e.button === 1 || spacePressed || store.appState.activeTool === 'hand') {
+      canvas.setPointerCapture(e.pointerId);
       interactionRef.current = {
         type: 'panning',
         lastScreen: { x: e.clientX, y: e.clientY },
@@ -482,15 +557,20 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     }
 
     if (tool === 'text') {
+      e.preventDefault();
+      const hit = findTopElementAt(worldPt);
+      if (hit && hit.type === 'text' && !hit.locked) {
+        startTextEditing(hit, structuredClone(store.elements));
+        return;
+      }
       const snapshot = structuredClone(store.elements);
       const newText = createTextElement(worldPt.x, worldPt.y, '', store.appState);
-      store.commitHistorySnapshot(snapshot);
-      store.setElements([...store.elements, newText], { recordHistory: false });
-      store.selectElements([newText.id]);
-      setTextDraft('');
-      store.setEditingElementId(newText.id);
+      store.setElements([...store.elements, newText], { recordHistory: false, broadcast: false });
+      startTextEditing(newText, snapshot);
       return;
     }
+
+    canvas.setPointerCapture(e.pointerId);
 
     if (tool === 'eraser') {
       const hit = findTopElementAt(worldPt);
@@ -1055,14 +1135,21 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
     const hit = findTopElementAt(worldPt);
 
     if (hit && hit.type === 'text' && !hit.locked) {
-      store.selectElements([hit.id]);
-      setTextDraft(hit.text);
-      store.setEditingElementId(hit.id);
+      startTextEditing(hit, structuredClone(store.elements));
       return;
     }
 
     // Double-click inside a shape or empty canvas creates/edits text there!
     if (!hit || hit.type === 'rectangle' || hit.type === 'diamond' || hit.type === 'ellipse') {
+      if (hit) {
+        const existingBound = store.elements.find(
+          (el) => !el.isDeleted && el.type === 'text' && el.containerId === hit.id
+        ) as TextElement | undefined;
+        if (existingBound && !existingBound.locked) {
+          startTextEditing(existingBound, structuredClone(store.elements));
+          return;
+        }
+      }
       const b = hit ? getElementAxisBounds(hit) : null;
       const snapshot = structuredClone(store.elements);
       const tx = b ? b.cx - 40 : worldPt.x;
@@ -1071,11 +1158,8 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
       if (hit) {
         newText.textAlign = 'center';
       }
-      store.commitHistorySnapshot(snapshot);
-      store.setElements([...store.elements, newText], { recordHistory: false });
-      store.selectElements([newText.id]);
-      setTextDraft('');
-      store.setEditingElementId(newText.id);
+      store.setElements([...store.elements, newText], { recordHistory: false, broadcast: false });
+      startTextEditing(newText, snapshot);
     }
   };
 
@@ -1128,20 +1212,25 @@ export const DrawingCanvas: React.FC<DrawingCanvasProps> = ({
 
       {editingElement && editorScreenStyle && (
         <textarea
+          key={editingElement.id}
           ref={textareaRef}
           value={textDraft}
-          onChange={(e) => setTextDraft(e.target.value)}
-          onBlur={commitTextEditing}
+          onChange={(e) => {
+            textDraftRef.current = e.target.value;
+            setTextDraft(e.target.value);
+          }}
+          onBlur={() => commitTextEditing(editingElement.id)}
           onKeyDown={(e) => {
             if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
               e.preventDefault();
-              commitTextEditing();
+              commitTextEditing(editingElement.id);
             }
           }}
           placeholder="Type text..."
           rows={Math.max(1, textDraft.split('\n').length)}
+          cols={Math.max(10, ...textDraft.split('\n').map((l) => l.length + 2))}
           style={editorScreenStyle}
-          className="z-30 min-w-[140px] resize-none border border-dashed border-primary/60 bg-transparent px-1 py-0.5 outline-none"
+          className="z-30 min-w-[140px] resize-none overflow-hidden whitespace-pre border border-dashed border-primary/60 bg-transparent px-1 py-0.5 outline-none"
         />
       )}
 

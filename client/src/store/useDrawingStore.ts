@@ -24,6 +24,22 @@ import { randomNonce } from '@/lib/utils';
 
 const LIBRARY_STORAGE_KEY = 'excaliboard_library_v1';
 const LOCAL_DOC_STORAGE_KEY = 'excaliboard_autosave_v1';
+const THEME_STORAGE_KEY = 'excaliboard_theme_v1';
+
+function loadInitialTheme(): 'light' | 'dark' {
+  try {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') {
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('dark', saved === 'dark');
+      }
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
 
 function loadInitialLibrary(): LibraryItem[] {
   try {
@@ -153,7 +169,7 @@ export const useDrawingStore = create<DrawingStore>((set, get) => {
     drawingId: null,
     drawingTitle: 'Untitled Drawing',
     elements: [],
-    appState: createDefaultAppState('light'),
+    appState: createDefaultAppState(loadInitialTheme()),
     selectedIds: new Set<string>(),
     editingElementId: null,
     clipboard: [],
@@ -195,8 +211,14 @@ export const useDrawingStore = create<DrawingStore>((set, get) => {
       })),
 
     setTheme: (theme) => {
+      if (get().appState.theme === theme) return;
       if (typeof document !== 'undefined') {
         document.documentElement.classList.toggle('dark', theme === 'dark');
+      }
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
+      } catch {
+        // ignore
       }
       set((s) => {
         const isDefaultBg =
@@ -735,21 +757,28 @@ export const useDrawingStore = create<DrawingStore>((set, get) => {
 
     loadDocument: (data) => {
       history.clear();
-      set((s) => ({
-        drawingId: data.id ?? null,
-        drawingTitle: data.title ?? 'Untitled Drawing',
-        elements: data.elements ?? [],
-        appState: {
-          ...s.appState,
-          ...(data.appState ?? {}),
-          activeTool: 'selection',
-        },
-        selectedIds: new Set(),
-        editingElementId: null,
-        autosaveStatus: 'saved',
-        lastSavedAt: Date.now(),
-        ...syncHistoryFlags(),
-      }));
+      set((s) => {
+        const nextTheme = data.appState?.theme ?? s.appState.theme;
+        if (typeof document !== 'undefined') {
+          document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+        }
+        return {
+          drawingId: data.id ?? null,
+          drawingTitle: data.title ?? 'Untitled Drawing',
+          elements: data.elements ?? [],
+          appState: {
+            ...s.appState,
+            ...(data.appState ?? {}),
+            theme: nextTheme,
+            activeTool: 'selection',
+          },
+          selectedIds: new Set(),
+          editingElementId: null,
+          autosaveStatus: 'saved',
+          lastSavedAt: Date.now(),
+          ...syncHistoryFlags(),
+        };
+      });
     },
 
     newDocument: () => {

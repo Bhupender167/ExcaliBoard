@@ -106,6 +106,12 @@ export const PropertiesPanel: React.FC = () => {
   return (
     <aside
       aria-label="Element properties"
+      onMouseDown={(e) => {
+        const el = e.target as HTMLElement;
+        if (el.tagName !== 'INPUT' && el.tagName !== 'SELECT') {
+          e.preventDefault();
+        }
+      }}
       className="fixed right-3 top-16 z-30 max-h-[calc(100vh-5.5rem)] w-60 overflow-y-auto panel-scroll rounded-2xl border bg-card/95 p-3 shadow-md backdrop-blur-md space-y-3.5"
     >
       {/* Stroke Color */}

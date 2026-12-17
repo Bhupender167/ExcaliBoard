@@ -4,6 +4,7 @@ import {
   getCommonBounds,
   getElementAxisBounds,
   getElementRotatedBounds,
+  measureTextDimensions,
   normalizeLinearPoints,
   rotatePoint,
   updateBoundConnectors,
@@ -121,14 +122,23 @@ export function resizeElementWithBounds(
   const scaleY = newH / oldH;
 
   if (singleAngle !== 0) {
-    next.x = newGroupBounds.minX;
-    next.y = newGroupBounds.minY;
+    const oldCenter = { x: origGroupBounds.cx, y: origGroupBounds.cy };
+    const newLocalCenter = {
+      x: (newGroupBounds.minX + newGroupBounds.maxX) / 2,
+      y: (newGroupBounds.minY + newGroupBounds.maxY) / 2,
+    };
+    const worldCenter = rotatePoint(newLocalCenter, oldCenter, singleAngle);
+    next.x = worldCenter.x - newW / 2;
+    next.y = worldCenter.y - newH / 2;
     next.width = newW;
     next.height = newH;
     if (next.type === 'freedraw' || next.type === 'line' || next.type === 'arrow') {
       next.points = next.points.map(([px, py]) => [px * scaleX, py * scaleY]);
-    } else if (next.type === 'text') {
-      next.fontSize = Math.max(8, Math.round(orig.type === 'text' ? orig.fontSize * scaleY : 20));
+    } else if (next.type === 'text' && orig.type === 'text') {
+      next.fontSize = Math.max(8, Math.round(orig.fontSize * scaleY));
+      const dims = measureTextDimensions(next.text || 'Text', next.fontSize, next.fontFamily, next.lineHeight);
+      next.width = Math.max(newW, dims.width);
+      next.height = Math.max(newH, dims.height);
     }
   } else {
     const relX = orig.x - origGroupBounds.minX;
@@ -147,6 +157,9 @@ export function resizeElementWithBounds(
       next.points = norm.points;
     } else if (next.type === 'text' && orig.type === 'text') {
       next.fontSize = Math.max(8, Math.round(orig.fontSize * scaleY));
+      const dims = measureTextDimensions(next.text || 'Text', next.fontSize, next.fontFamily, next.lineHeight);
+      next.width = Math.max(next.width, dims.width);
+      next.height = Math.max(next.height, dims.height);
     }
   }
 
